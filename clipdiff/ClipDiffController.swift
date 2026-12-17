@@ -322,6 +322,7 @@ final class ClipDiffController: ObservableObject {
         panel.title = "Choose a diff application"
         panel.message = "Choose a diff application that accepts two file paths as command-line arguments."
         panel.prompt = "Choose"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
