@@ -13,6 +13,7 @@ Keep it small. This is not an App Store product, not a cloud service, and not a 
 - `clipdiff/ClipboardHistory.swift`: in-memory clipboard capture policy and testable history behavior.
 - `clipdiff/ClipboardObservation.swift`: typed clipboard snapshots and history observations.
 - `clipdiff/ClipboardStore.swift`: pasteboard access protocol plus the `NSPasteboard` implementation.
+- `clipdiff/FileComparisonPolicy.swift`: shared Finder selection and file type checks.
 - `clipdiff/CopiedFileTextReader.swift`: bounded, testable text-file decoding and fallback behavior.
 - `clipdiff/StatusMenu.swift`: native menu bar commands.
 - `clipdiff/HotKeyController.swift`: Carbon global hotkey registration for `Control-Option-Command-C`.
@@ -92,10 +93,10 @@ Manual smoke test after changes:
 7. Quit ClipDiff, reopen it, and confirm **Show Diff** stays disabled until two new values are copied.
 8. Copy one text file, then another, and verify filenames appear in both diff modes.
 9. Copy exactly two text files together and verify their Finder order becomes previous/current.
-10. Copy a binary file (alone and paired with a text file) and verify its filename plus `(binary file)` is captured, with both pair entries converted independently. Copy an empty file, directory, and oversized file and verify the fallback reason.
+10. Copy a binary file (alone and paired with a text file) and verify both existing captures stay intact. Copy an empty file, directory, and oversized file and verify the fallback reason.
 11. Change the global shortcut, verify the new shortcut works and the old one does not, then restore the default. With a file selected in Finder, confirm `Option-Command-C` copies its pathname without opening ClipDiff, then confirm `Control-Option-Command-C` opens the diff.
-12. Open **Finder Menu Settings…**, enable the Finder extension in macOS System Settings, select one regular file, and verify **Compare with current ClipDiff capture** compares a retained capture as Previous with that file as Current without changing the clipboard. Check the visible no-capture message, capture continuing after a comparison, same-basename labels, and binary-file reason labels.
-13. Select exactly two regular files and verify **Compare two selected files with ClipDiff** opens their diff, including on cold start. Verify both commands are absent for zero, more than two, folders, and special files, and check the external-viewer warning/fallback.
+12. Open **Finder Menu Settings…**, enable the Finder extension in macOS System Settings, select one text file, and verify **Compare with current ClipDiff capture** compares a retained capture as Previous with that file as Current without changing the clipboard. Check the visible no-capture message, capture continuing after a comparison, and same-basename labels.
+13. Select exactly two text files and verify **Compare two selected files with ClipDiff** opens their diff, including on cold start. Verify both commands are absent for zero, more than two, folders, special files, and selections containing a PNG or other known binary type, and check the external-viewer warning/fallback.
 
 For pure diff changes, verify added, removed, changed, unchanged, blank-line, and trailing-newline cases.
 

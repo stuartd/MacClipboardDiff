@@ -80,27 +80,22 @@ final class AliasFileTests: XCTestCase {
         XCTAssertEqual(reader.readFile(at: alias), value(alias, "broken alias (file unreadable)"))
     }
 
-    func testBinaryAliasTargetProvidesTargetFallbackAndReplacesCaptures() async throws {
+    func testBinaryAliasTargetRejectsFileAndPathPairs() async throws {
         let alias = try file("binary alias", "record")
         let target = directory.appendingPathComponent("binary.txt")
         try Data([0, 1, 2]).write(to: target)
         let text = try file("source.txt", "contents")
         let reader = reader([alias: target])
         let values = await reader.readValues(from: [text, alias])
-        XCTAssertEqual(values, [value(text, "contents"), value(target, "binary.txt (binary file)")])
-        let history = ClipboardHistory()
-        history.replaceComparisonPair(previous: CapturedClipboardValue(text: "old"), current: CapturedClipboardValue(text: "new"), capturedAt: Date())
+        XCTAssertTrue(values.isEmpty)
         let content = await reader.readClipboardText("\(text.path)\n\(alias.path)")
-        XCTAssertEqual(content, .pair(previous: value(text, "contents").capturedValue, current: value(target, "binary.txt (binary file)").capturedValue))
-        XCTAssertEqual(history.apply(ClipboardObservation(changeCount: 1, observedAt: Date(), content: content)), .accepted)
-        XCTAssertEqual(history.previousEntry?.text, "contents")
-        XCTAssertEqual(history.currentEntry?.text, "binary.txt (binary file)")
+        XCTAssertEqual(content, .nonText)
     }
 
-    func testAliasToKnownBinaryTargetUsesTargetNameFallback() throws {
+    func testAliasToKnownBinaryTargetIsIgnored() throws {
         let alias = try file("alias", "record")
-        let binary = try file("archive.zip", "even these text bytes must become a binary fallback")
-        XCTAssertEqual(reader([alias: binary]).readFile(at: alias), value(binary, "archive.zip (binary file)"))
+        let binary = try file("archive.zip", "printable bytes")
+        XCTAssertNil(reader([alias: binary]).readFile(at: alias))
     }
 
     func testEightAliasChainResolvesAndNinthAliasIsRejected() throws {
@@ -156,15 +151,14 @@ final class AliasFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: alias), before)
     }
 
-    func testRealFinderAliasToBinaryTargetHasTargetFallback() async throws {
+    func testRealFinderAliasToBinaryTargetIsIgnored() async throws {
         let target = directory.appendingPathComponent("real.zip")
         try Data([0x50, 0x4b, 0x03, 0x04]).write(to: target)
         let alias = directory.appendingPathComponent("real binary alias")
         let bookmark = try target.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
         try URL.writeBookmarkData(bookmark, to: alias)
         let values = await CopiedFileTextReader().readValues(from: [alias])
-        XCTAssertEqual(values.map(\.text), ["real.zip (binary file)"])
-        XCTAssertEqual(values.first?.fileName, "real.zip")
+        XCTAssertTrue(values.isEmpty)
     }
 
     func testRealBrokenFinderAliasDoesNotCaptureBookmarkBytes() throws {

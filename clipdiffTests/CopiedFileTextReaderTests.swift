@@ -60,32 +60,31 @@ final class CopiedFileTextReaderTests: XCTestCase {
         XCTAssertEqual(result?.text, "café")
     }
 
-    func testBinaryContentHasFallbackEvenWithTextExtension() throws {
+    func testBinaryContentIsIgnoredEvenWithTextExtension() throws {
         let url = try write("misleading.txt", data: Data([0x01, 0x00, 0x02, 0x7F]))
 
         let result = CopiedFileTextReader().readFile(at: url)
 
-        XCTAssertEqual(result, CopiedFileText(text: "misleading.txt (binary file)", fileName: "misleading.txt", filePath: url.standardizedFileURL.path))
+        XCTAssertNil(result)
     }
 
     func testKnownBinaryExtensionIsNeverDecodedAsText() throws {
         for name in ["library.dylib", "library.so", "archive.ZIP", "program.EXE", "library.dll", "installer.msi"] {
             let url = try write(name, text: "looks harmless")
             let result = CopiedFileTextReader().readFile(at: url)
-            XCTAssertEqual(result?.text, name + " (binary file)")
+            XCTAssertNil(result, name)
         }
     }
 
-    func testCopiedArchiveHasBinaryFallback() async throws {
+    func testCopiedArchiveIsIgnored() async throws {
         let archive = try write("ClipDiff.Stress-source.ZIP", text: "looks harmless")
 
         let values = await CopiedFileTextReader().readValues(from: [archive])
 
-        XCTAssertEqual(values.map(\.text), ["ClipDiff.Stress-source.ZIP (binary file)"])
-        XCTAssertEqual(values.first?.filePath, archive.standardizedFileURL.path)
+        XCTAssertTrue(values.isEmpty)
     }
 
-    func testCopyContainingBinaryFilesConvertsEachSideIndependently() async throws {
+    func testCopyContainingAnyBinaryFileIsIgnoredAsAWhole() async throws {
         let text = try write("source.txt", text: "source contents")
         let archive = try write("source.zip", data: Data([0x50, 0x4B, 0x03, 0x04]))
         let binary = try write("misleading.txt", data: Data([0x01, 0x00, 0x02, 0x7F]))
@@ -94,8 +93,7 @@ final class CopiedFileTextReaderTests: XCTestCase {
         for fileURLs in [[text, archive], [archive, text], [text, binary], [binary, text], [archive, binary]] {
             let values = await reader.readValues(from: fileURLs)
 
-            XCTAssertEqual(values.map(\.filePath), fileURLs.map { $0.standardizedFileURL.path })
-            XCTAssertEqual(values.map(\.text), fileURLs.map { $0 == text ? "source contents" : $0.lastPathComponent + " (binary file)" })
+            XCTAssertTrue(values.isEmpty)
         }
     }
 
@@ -203,20 +201,24 @@ final class CopiedFileTextReaderTests: XCTestCase {
         for (index, signature) in signatures.enumerated() {
             let url = try write("renamed\(index).txt", data: Data(signature))
             let result = CopiedFileTextReader().readFile(at: url)
-            XCTAssertEqual(result?.text, "renamed\(index).txt (binary file)")
-            XCTAssertEqual(result?.filePath, url.standardizedFileURL.path)
+            XCTAssertNil(result, "Signature index \(index)")
         }
     }
 
-    func testTextFormatsRemainTextRatherThanBinaryFallbacks() throws {
+    func testFinderAndReaderAllowTextAndUnknownTypes() throws {
         for (name, text) in [
+            ("README", "no extension"),
+            ("source.clipdiffunknown", "unknown extension"),
+            ("source.js", "let value = 1"),
+            ("source.ts", "let value: number = 1"),
             ("script.sh", "#!/bin/sh\nprintf 'hello'\n"),
             ("vector.svg", "<svg><text>Hello</text></svg>"),
             ("source.txt", "ordinary GIF and PDF discussion"),
             ("terminal.txt", "\u{1b}[31mred\u{1b}[0m\u{8}\u{8}")
         ] {
             let url = try write(name, text: text)
-            XCTAssertEqual(CopiedFileTextReader().readFile(at: url)?.text, text)
+            XCTAssertTrue(FileComparisonPolicy.allowsFinderSelection([url]), name)
+            XCTAssertEqual(CopiedFileTextReader().readFile(at: url)?.text, text, name)
         }
     }
 
@@ -233,24 +235,33 @@ final class CopiedFileTextReaderTests: XCTestCase {
         XCTAssertEqual(CopiedFileTextReader(maximumTextFileBytes: 4).readFile(at: url)?.text, "large.txt (file too large)")
     }
 
-    func testBinaryFallbackFlowsThroughHistoryAndDiffWithoutBinaryPayload() async throws {
-        let text = try write("text.txt", text: "text contents")
-        let binary = try write("photo.png", data: Data([0, 1, 2, 3]))
-        let values = await CopiedFileTextReader().readValues(from: [text, binary])
-        XCTAssertEqual(values.count, 2)
-        guard values.count == 2 else { return }
-        let history = ClipboardHistory()
-        history.apply(ClipboardObservation(changeCount: 1, observedAt: Date(), content: .pair(
-            previous: values[0].capturedValue, current: values[1].capturedValue
-        )))
-        let document = DiffEngine.makeDocument(
-            previous: try XCTUnwrap(history.previousEntry), current: try XCTUnwrap(history.currentEntry)
-        )
-        XCTAssertEqual(document.current.text, "photo.png (binary file)")
-        XCTAssertEqual(document.labels.current, "Current clipboard — photo.png")
-        XCTAssertNil(document.current.sourceFilePath)
-        XCTAssertEqual(DiffEngine.copyableDiff(for: document),
-            "--- Previous clipboard — text.txt\n+++ Current clipboard — photo.png\n- text contents\n+ photo.png (binary file)")
+    func testFinderRejectsKnownBinariesAloneAndInEitherPosition() throws {
+        let source = try write("source.txt", text: "text")
+        let other = try write("other.swift", text: "let x = 0")
+        XCTAssertTrue(FileComparisonPolicy.allowsFinderSelection([source, other]))
+        XCTAssertFalse(FileComparisonPolicy.allowsFinderSelection([]))
+        XCTAssertFalse(FileComparisonPolicy.allowsFinderSelection([source, other, source]))
+        XCTAssertFalse(FileComparisonPolicy.allowsFinderSelection([source, testDirectory]))
+
+        for name in ["photo.PNG", "archive.zip", "manual.pdf", "music.mp3", "font.ttf", "photo.heic"] {
+            let binary = try write(name, text: "printable bytes")
+            for selection in [[binary], [binary, source], [source, binary]] {
+                XCTAssertFalse(FileComparisonPolicy.allowsFinderSelection(selection), name)
+            }
+            XCTAssertNil(CopiedFileTextReader().readFile(at: binary), name)
+        }
+    }
+
+    func testPNGIsIgnoredBeforeSizeFallbackAndAfterRenaming() async throws {
+        let signature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let png = try write("photo.png", data: signature)
+        XCTAssertNil(CopiedFileTextReader(maximumTextFileBytes: 4).readFile(at: png))
+        let renamed = try write("photo.txt", data: signature)
+        XCTAssertTrue(FileComparisonPolicy.allowsFinderSelection([renamed]))
+        for url in [png, renamed] {
+            let values = await CopiedFileTextReader().readValues(from: [url])
+            XCTAssertTrue(values.isEmpty)
+        }
     }
 
     private func write(_ name: String, text: String) throws -> URL {

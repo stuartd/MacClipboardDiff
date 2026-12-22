@@ -88,19 +88,19 @@ final class ClipboardPathTests: XCTestCase {
         ))
     }
 
-    func testBinaryPathsProduceSingleAndPairFallbacks() async throws {
+    func testBinaryPathsAreIgnoredAloneAndInPairs() async throws {
         let file = try write("source.txt", "contents")
         let binary = directory.appendingPathComponent("binary.txt")
         try Data([0, 1, 2]).write(to: binary)
         let reader = CopiedFileTextReader()
         for text in [binary.path, "\"\(binary.path)\""] {
             let content = await reader.readClipboardText(text)
-            XCTAssertEqual(content, .value(value(binary, "binary.txt (binary file)")))
+            XCTAssertEqual(content, .nonText)
         }
         let forward = await reader.readClipboardText("\(file.path)\n\(binary.path)")
         let reverse = await reader.readClipboardText("\(binary.path)\n\(file.path)")
-        XCTAssertEqual(forward, .pair(previous: value(file, "contents"), current: value(binary, "binary.txt (binary file)")))
-        XCTAssertEqual(reverse, .pair(previous: value(binary, "binary.txt (binary file)"), current: value(file, "contents")))
+        XCTAssertEqual(forward, .nonText)
+        XCTAssertEqual(reverse, .nonText)
     }
 
     func testMoreThanTwoRecognizedPathsAreIgnored() async throws {
@@ -147,16 +147,16 @@ final class ClipboardPathTests: XCTestCase {
         XCTAssertEqual(history.currentEntry?.text, "file contents")
     }
 
-    func testBinaryPathPairReplacesCapturesWithTextAndBinaryLabel() async throws {
+    func testBinaryPathPairPreservesBothCaptures() async throws {
         let file = try write("source.txt", "contents")
         let binary = directory.appendingPathComponent("binary.zip")
         try Data([0, 1, 2]).write(to: binary)
         let history = ClipboardHistory()
         history.replaceComparisonPair(previous: CapturedClipboardValue(text: "old"), current: CapturedClipboardValue(text: "new"), capturedAt: Date())
+        let entries = history.entries
         let content = await CopiedFileTextReader().readClipboardText("\(file.path)\n\(binary.path)")
-        XCTAssertEqual(history.apply(ClipboardObservation(changeCount: 1, observedAt: Date(), content: content)), .accepted)
-        XCTAssertEqual(history.previousEntry?.text, "contents")
-        XCTAssertEqual(history.currentEntry?.text, "binary.zip (binary file)")
+        XCTAssertEqual(history.apply(ClipboardObservation(changeCount: 1, observedAt: Date(), content: content)), .none)
+        XCTAssertEqual(history.entries, entries)
     }
 
     func testCancelledReadDoesNotProduceACapture() async throws {

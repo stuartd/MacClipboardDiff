@@ -43,6 +43,7 @@ let package = Package(
                 "ExternalDiffSettings.swift",
                 "ExternalDiffTool.swift",
                 "ExternalDiffWorkspace.swift",
+                "FileComparisonPolicy.swift",
                 "FinderComparisonRequest.swift",
                 "FinderCaptureIdentity.swift",
                 "FinderSingleFileRequestState.swift",

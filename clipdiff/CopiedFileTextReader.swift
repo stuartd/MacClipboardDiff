@@ -17,13 +17,6 @@ struct CopiedFileText: Equatable, Sendable {
 nonisolated struct CopiedFileTextReader: Sendable {
     static let defaultMaximumTextFileBytes = 16 * 1024 * 1024
 
-    private static let knownBinaryExtensions: Set<String> = [
-        "a", "app", "bundle", "class", "dmg", "dylib", "framework", "jar",
-        "kext", "mpkg", "o", "pkg", "so", "xpc", "zip",
-        "appx", "appxbundle", "com", "cpl", "dll", "drv", "efi", "exe",
-        "msi", "msix", "msixbundle", "msp", "mst", "mui", "ocx", "scr", "sys"
-    ]
-
     // Content signatures also catch renamed binaries whose bytes can look textual,
     // such as PDF and GIF. Check these before BOM-less text heuristics.
     private static let knownBinarySignatures: [[UInt8]] = [
@@ -244,9 +237,7 @@ nonisolated struct CopiedFileTextReader: Sendable {
             )
         }
 
-        if Self.knownBinaryExtensions.contains(standardizedURL.pathExtension.lowercased()) {
-            return fallback(fileName: fileName, filePath: path, reason: "binary file")
-        }
+        guard FileComparisonPolicy.mayContainText(standardizedURL) else { return nil }
 
         guard FileManager.default.isReadableFile(atPath: path) else {
             return fallback(
@@ -293,9 +284,7 @@ nonisolated struct CopiedFileTextReader: Sendable {
                     reason: "file too large"
                 )
             }
-            guard let text = decodeText(data) else {
-                return fallback(fileName: fileName, filePath: path, reason: "binary file")
-            }
+            guard let text = decodeText(data) else { return nil }
             guard !text.isEmpty else {
                 return fallback(
                     fileName: fileName,

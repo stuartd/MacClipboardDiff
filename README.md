@@ -209,7 +209,7 @@ log show --last 1d --predicate 'subsystem == "stuartd.clipdiff"'
 3. Press `Control-Option-Command-C`, or choose **Show Diff** from the menu bar item. Choose **Change Keyboard Shortcut…** in that menu to record a different global shortcut.
 4. View the diff in the selected viewer. The built-in native window remains the default.
 
-You can also copy exactly two files together in Finder. ClipDiff immediately treats the first file as **Previous** and the second as **Current**.
+You can also copy exactly two text files together in Finder. ClipDiff immediately treats the first file as **Previous** and the second as **Current**.
 
 Custom shortcuts must include Option or Control; Command and Shift are optional. The shortcut recorder checks enabled macOS system shortcuts and ClipDiff’s own menu commands. The same checks run at startup before registering the saved shortcut. It explains known conflicts and registration failures, and keeps the current shortcut active if a replacement fails. While the recorder has focus, pressing the current shortcut records it instead of opening a diff. **Use Default** selects `Control-Option-Command-C`; **Save** applies it, and **Cancel** leaves the saved shortcut unchanged. These checks cannot identify every shortcut used inside other apps.
 
@@ -217,21 +217,22 @@ The default avoids Finder’s `Option-Command-C` shortcut for **Copy as Pathname
 
 ## Finder Context Menu
 
-The app includes a Finder Sync extension. Choose **Finder Menu Settings…** in the ClipDiff menu to open macOS System Settings, then enable or disable **ClipDiff Finder Integration** there. With exactly one regular file selected, Finder shows **Compare with current ClipDiff capture**. It reads the selected file only after invocation, moves the current in-memory capture to **Previous**, makes the selected file **Current**, and opens the configured viewer without changing the clipboard. If there is no capture (including after a cold start), ClipDiff activates and explains that text or a file must first be copied while the app is running.
+The app includes a Finder Sync extension. Choose **Finder Menu Settings…** in the ClipDiff menu to open macOS System Settings, then enable or disable **ClipDiff Finder Integration** there. With one eligible file selected, Finder shows **Compare with current ClipDiff capture**. It reads the selected file only after invocation, moves the current in-memory capture to **Previous**, makes the selected file **Current**, and opens the configured viewer without changing the clipboard. If there is no capture (including after a cold start), ClipDiff activates and explains that text or a file must first be copied while the app is running.
 
 The one-file command is hidden when the selection has the same standardized path as the current file capture. Files with matching names in different folders remain comparable. The extension receives only an in-memory, session-salted path fingerprint, and ClipDiff rechecks the path before accepting the comparison.
 
 Finder’s **Copy as Pathname** also works, including one or two paths copied together. Copy one pathname, then choose **Compare with current ClipDiff capture** on another text file. ClipDiff finishes any pending pathname capture before starting the comparison, and a new copy prevents an older capture from hiding that command.
 
-With exactly two regular files selected, Finder shows **Compare two selected files with ClipDiff**. Choosing it opens ClipDiff if necessary, reads and classifies the pair, replaces the in-memory comparison pair, and immediately shows the diff; the first Finder selection is **Previous** and the second is **Current**. Binary and other unusable files use the documented filename-and-reason fallback, with both sides converted independently. Zero, more than two, or any folder/non-regular selection shows neither command.
+With two eligible files selected, Finder shows **Compare two selected files with ClipDiff**. Choosing it opens ClipDiff if necessary and compares the first file as **Previous** with the second as **Current**.
+
+Both commands require regular files. Finder hides them if any selected file has a known binary type such as PNG, PDF or ZIP. Files with unknown extensions remain eligible. ClipDiff checks the contents after you choose a command and leaves the current captures intact if it detects a binary file.
 
 ## Copied Files
 
 Finder aliases are resolved to their saved targets before file conversion. This
 works when copying alias objects or their paths, and through both Finder comparison
 commands. Captures use the target's filename and path; target contents follow the
-same encoding, binary and 16 MiB limits as other files. A binary target contributes
-its target filename followed by `(binary file)`, including when paired with text.
+same encoding checks, binary detection and 16 MiB limit as other files.
 
 Alias resolution uses macOS bookmark APIs without dialogs or automatic volume
 mounting. ClipDiff does not launch the target or rewrite the alias. Chains stop
@@ -239,7 +240,7 @@ after eight aliases or on a cycle. An unresolvable alias contributes its own nam
 with `(file unreadable)` rather than exposing the alias record as text; a resolved
 but missing/unusable target uses the normal target filename-and-reason fallback.
 
-Finder file URLs take precedence over incidental path text on the pasteboard. A single copied file becomes one capture; exactly two copied files atomically replace the comparison pair; copies containing more than two files are ignored.
+Finder file URLs take precedence over incidental path text on the pasteboard. A single copied text file becomes one capture. Exactly two copied text files replace the comparison pair together. ClipDiff ignores copies containing more than two files.
 
 Paths copied as text use the same file conversion. Copy one or two absolute
 paths, one per line, with optional matching double quotes around each path.
@@ -250,18 +251,14 @@ If any path is unquoted, every path must identify an existing file; otherwise
 the entire clipboard payload stays ordinary text. Fully quoted paths use the
 usual filename/reason fallbacks for missing files and directories. Malformed
 quoting, relative paths, URLs, and paths mixed with prose stay ordinary text.
-Recognized lists of more than two paths are ignored. Binary paths use the same
-filename-and-reason conversion as binary file objects. File checks and reads
+Recognized lists of more than two paths are ignored. File checks and reads
 stay off the main actor, and newer clipboard updates supersede pending reads.
 
+ClipDiff ignores a binary file copied alone or as part of a pair. In either
+case both existing captures stay intact. This applies to copied files, paths
+and resolved aliases.
 
-Binary files, including ZIP archives, contribute their filename followed by
-`(binary file)`, for example `photo.png (binary file)`. Each side of a pair is
-converted independently, so text can be compared with a binary file's reason
-label. This applies to copied files, copied paths, resolved aliases and both
-Finder comparison commands. Raw binary contents are not captured as text.
-
-Binary detection uses known executable/package extensions, format signatures
+Binary detection uses known file types and extensions, format signatures
 (including PDF, images, archives and Mach-O executables), and content inspection.
 Renaming a binary file to `.txt` does not bypass these checks. Scripts, SVG and
 terminal captures containing ANSI escapes remain text when their bytes are usable.

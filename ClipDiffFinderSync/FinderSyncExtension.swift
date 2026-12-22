@@ -124,7 +124,7 @@ final class FinderSyncExtension: FIFinderSync {
     }
 
     private func operation(for urls: [URL]) -> Operation? {
-        guard (1...2).contains(urls.count) else { return nil }
+        guard FileComparisonPolicy.allowsFinderSelection(urls) else { return nil }
 
         if urls.count == 1, let identity = captureIdentity {
             if let application = NSRunningApplication(processIdentifier: identity.processIdentifier),
@@ -140,13 +140,6 @@ final class FinderSyncExtension: FIFinderSync {
             }
         }
 
-        // Eligibility depends on selection metadata only. The app classifies
-        // contents after invocation; binaries produce filename/reason captures.
-        guard urls.allSatisfy({ url in
-            guard url.isFileURL,
-                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey]) else { return false }
-            return values.isRegularFile == true
-        }) else { return nil }
         return urls.count == 1 ? .compareWithCurrent : .compareSelectedFiles
     }
 
